@@ -17,6 +17,13 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: ''
+      - name: Install NDK
+        run: |
+          SDKM=$(command -v sdkmanager || ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "ndk;27.0.12077973" || true
+          "$SDKM" "ndk;28.0.12433566" || true
+          ls "$ANDROID_HOME/ndk" || true
       - name: Build
         shell: bash
         run: |
