@@ -44,10 +44,9 @@ jobs:
             python3 ms_patch/patch_humla.py libraries/humla
             chmod +x gradlew
             BG=libraries/humla/build.gradle
-            sed -n 1,50p "$BG"
             grep -n "spongycastle" "$BG" || true
             sed -i '/humla-spongycastle/d' "$BG"
-            sed -i "s|^dependencies {|dependencies {\n    api 'com.madgag.spongycastle:core:1.58.0.0'\n    api 'com.madgag.spongycastle:prov:1.58.0.0'\n    api 'com.madgag.spongycastle:pkix:1.58.0.0'|" "$BG"
+            sed -i "s|^dependencies {|dependencies {\n    api 'com.madgag.spongycastle:prov:1.51.0.0'\n    api 'com.madgag.spongycastle:pkix:1.51.0.0'|" "$BG"
             sed -n 1,50p "$BG"
             ls "$ANDROID_HOME/ndk"
             SDKM=$(command -v sdkmanager || ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)
@@ -91,3 +90,4 @@ jobs:
         with:
           name: MS-Sound-APK
           path: out/MS-Sound.apk
+          
