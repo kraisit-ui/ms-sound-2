@@ -1,0 +1,73 @@
+name: Build MS Sound
+on:
+  push:
+    paths-ignore:
+      - 'build-log.txt'
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - name: Build
+        shell: bash
+        run: |
+          set +e
+          mkdir -p "$GITHUB_WORKSPACE/logs"
+          LOG="$GITHUB_WORKSPACE/logs/full.log"
+          (
+            set -ex
+            ls -la
+            for z in MS-Sound-source*.zip; do if [ -f "$z" ]; then unzip -q -o "$z"; fi; done
+            G=$(find . -maxdepth 3 -name gradlew | head -1)
+            if [ -z "$G" ]; then echo "ERROR: gradlew not found in repo"; exit 1; fi
+            cd "$(dirname "$G")"
+            pwd
+            rm -rf libraries/humla
+            git clone https://gitlab.com/quite/humla.git libraries/humla
+            git -C libraries/humla checkout 7966f3828d6ed87ef29c517abfade6ad7998cdc5
+            git -C libraries/humla submodule update --init --recursive
+            python3 ms_patch/patch_humla.py libraries/humla
+            chmod +x gradlew
+            ./gradlew assembleFossDebug --no-daemon --console=plain --stacktrace \
+              -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+          ) > "$LOG" 2>&1
+          CODE=$?
+          if [ "$CODE" != "0" ]; then
+            {
+              echo "## Build FAILED (exit $CODE)"
+              echo "### Last 40 lines"
+              echo '```'
+              tail -40 "$LOG"
+              echo '```'
+              echo "### Error lines"
+              echo '```'
+              grep -nE "error|Error|What went wrong|FAILED|Could not|fatal|cannot|No such" "$LOG" | head -30
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            tail -6 "$LOG" | while read -r l; do
+              echo "::error title=Build log tail::$(echo "$l" | cut -c1-300)"
+            done
+          fi
+          exit $CODE
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: logs/full.log
+          if-no-files-found: ignore
+      - name: Collect APK
+        run: |
+          mkdir out
+          find . -path '*build/outputs/apk*' -name '*.apk' -exec cp {} out/MS-Sound.apk \;
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MS-Sound-APK
+          path: out/MS-Sound.apk
