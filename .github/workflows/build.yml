@@ -44,6 +44,11 @@ jobs:
             git -C libraries/humla submodule update --init --recursive
             python3 ms_patch/patch_humla.py libraries/humla
             chmod +x gradlew
+            ls "$ANDROID_HOME/ndk"
+            if [ -d "$ANDROID_HOME/ndk/27.0.12077973" ]; then NDK="$ANDROID_HOME/ndk/27.0.12077973"; else NDK=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1); fi
+            echo "Using NDK: $NDK"
+            export ANDROID_NDK_HOME="$NDK"
+            printf 'sdk.dir=%s\nndk.dir=%s\n' "$ANDROID_HOME" "$NDK" > local.properties
             ./gradlew assembleFossDebug --no-daemon --console=plain --stacktrace \
               -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
           ) > "$LOG" 2>&1
