@@ -43,6 +43,9 @@ jobs:
             git -C libraries/humla submodule update --init --recursive
             python3 ms_patch/patch_humla.py libraries/humla
             chmod +x gradlew
+            DA=app/src/main/java/se/lublin/mumla/app/DrawerAdapter.java
+            sed -i '151{/boolean enabled = isEnabled(position);/d}' "$DA"
+            sed -n 145,153p "$DA"
             BG=libraries/humla/build.gradle
             grep -n "spongycastle" "$BG" || true
             sed -i '/humla-spongycastle/d' "$BG"
@@ -90,4 +93,3 @@ jobs:
         with:
           name: MS-Sound-APK
           path: out/MS-Sound.apk
-          
