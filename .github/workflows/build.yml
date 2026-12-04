@@ -43,8 +43,13 @@ jobs:
             git -C libraries/humla submodule update --init --recursive
             python3 ms_patch/patch_humla.py libraries/humla
             chmod +x gradlew
+            BG=libraries/humla/build.gradle
+            sed -n 1,50p "$BG"
+            grep -n "spongycastle" "$BG" || true
+            sed -i '/humla-spongycastle/d' "$BG"
+            sed -i "s|^dependencies {|dependencies {\n    api 'com.madgag.spongycastle:core:1.58.0.0'\n    api 'com.madgag.spongycastle:prov:1.58.0.0'\n    api 'com.madgag.spongycastle:pkix:1.58.0.0'|" "$BG"
+            sed -n 1,50p "$BG"
             ls "$ANDROID_HOME/ndk"
-            sed -n 50,110p libraries/humla/build.gradle
             SDKM=$(command -v sdkmanager || ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)
             V=$(grep -oE "ndkVersion[ =]*['\"][0-9.]+['\"]" libraries/humla/build.gradle | grep -oE "[0-9]+[.][0-9]+[.][0-9]+" | head -1 || true)
             echo "humla ndkVersion: [$V]"
@@ -86,4 +91,3 @@ jobs:
         with:
           name: MS-Sound-APK
           path: out/MS-Sound.apk
-          
