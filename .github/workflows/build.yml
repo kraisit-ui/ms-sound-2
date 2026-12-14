@@ -9,6 +9,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Unzip project
+        run: |
+          if ls MS-Sound-Phone-Full-*.zip >/dev/null 2>&1; then
+            for Z in MS-Sound-Phone-Full-*.zip; do echo "Unzipping $Z"; unzip -q -o "$Z" -d .; done
+          else
+            echo "No MS-Sound-Phone-Full zip in the repo root - using the files already in the repo"
+          fi
       - name: Locate project folder
         run: |
           echo "=== top of repository ==="
