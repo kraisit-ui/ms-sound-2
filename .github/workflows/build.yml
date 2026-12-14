@@ -1,4 +1,4 @@
-name: Build MS Sound APK V.22
+name: Build MS Sound APK V.23
 on:
   push:
   workflow_dispatch:
@@ -35,7 +35,7 @@ jobs:
       - name: Patch humla (MS audio effects)
         working-directory: ${{ env.PROJECT_DIR }}
         run: python3 "$PATCH_SCRIPT" libraries/humla
-      - name: V.21 - not in game = everyone full volume (lobby mode)
+      - name: V.23 - not in game = everyone full volume (lobby mode)
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           F=$(find libraries/humla -name MsVol.java | head -1)
@@ -43,8 +43,8 @@ jobs:
           grep -c "if (!sIngame) return 0f;" "$F"
           sed -i 's/if (!sIngame) return 0f;/if (!sIngame) return 1f;/' "$F"
           grep -n "sIngame) return" "$F"
-          for X in $(grep -rl "MS Sound V1.9" app/src/main/res | head -3); do sed -i 's/MS Sound V1.9/MS Sound V2.2/' "$X"; done
-      - name: V.21 - rename Mumble to MS Shop across the app source
+          for X in $(grep -rl "MS Sound V1.9" app/src/main/res | head -3); do sed -i 's/MS Sound V1.9/MS Sound V2.3/' "$X"; done
+      - name: V.23 - rename Mumble to MS Shop across the app source
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           R=app/src/main/res
@@ -81,71 +81,6 @@ jobs:
           "$SDKM" "platforms;android-36" "build-tools;36.0.0" "ndk;25.1.8937393" 2>&1 | tail -8 || true
           ls "$ANDROID_HOME/ndk" || true
           exit 0
-      - name: V.22 - add code obfuscation (R8), keep audio/crypto untouched for safety
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          cat > app/proguard-rules.pro << 'PRO'
-          # --- MS Sound V.22: obfuscate app's own helper classes, never touch audio/voice/crypto ---
-
-          # Humla (voice engine: native JNI, codecs, protocol) - do not shrink or rename anything here.
-          # Native code looks up these Java method/class names by exact string at runtime; renaming
-          # would silently break voice. This also means proximity volume behaves exactly as before.
-          -keep class se.lublin.humla.** { *; }
-          -keepclassmembers class se.lublin.humla.** { *; }
-
-          # Crypto (certificates / TLS) - BouncyCastle/SpongyCastle registers providers and classes
-          # by reflection internally. Must stay intact or logins / secure connections can break.
-          -keep class org.spongycastle.** { *; }
-          -dontwarn org.spongycastle.**
-
-          # Android components are already protected by the build tool because the system starts
-          # them by the exact name written in AndroidManifest.xml - keeping this explicit is just
-          # a safety net, it changes nothing in practice.
-          -keep public class * extends android.app.Activity
-          -keep public class * extends android.app.Service
-          -keep public class * extends android.content.BroadcastReceiver
-          -keep public class * extends android.content.ContentProvider
-
-          # Settings screens and fragments are opened by class name read from XML/strings - keep
-          # the whole preference/fragment family so Settings never crashes with "class not found".
-          -keep class * extends androidx.fragment.app.Fragment
-          -keep class * extends androidx.preference.PreferenceFragmentCompat
-          -keep class se.lublin.mumla.preference.** { *; }
-
-          # Anything opened via Class.forName("...") by our own code (MsAudio -> MsFx bridge,
-          # Settings screen routing) must keep its exact name.
-          -keep class se.lublin.mumla.service.MsAudio { *; }
-
-          # Needed by the JSON / reflection-based parts the app and its libraries rely on.
-          -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
-          -keepclassmembers class * implements android.os.Parcelable {
-              public static final android.os.Parcelable$Creator *;
-          }
-          -keepclassmembers enum * { *; }
-          PRO
-          echo "proguard-rules.pro written, $(wc -l < app/proguard-rules.pro) lines"
-      - name: V.22 - turn on minifyEnabled for the debug build
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          F=app/build.gradle
-          grep -n "debug {" "$F"
-          python3 - "$F" << 'PYEOF'
-          import sys, re
-          p = sys.argv[1]
-          s = open(p).read()
-          anchor = "        debug {\n            versionNameSuffix \"-debug\""
-          if anchor not in s:
-              print("::error::debug block anchor not found, aborting rename to avoid a broken build.gradle")
-              sys.exit(1)
-          inject = ("        debug {\n"
-                     "            minifyEnabled true\n"
-                     "            shrinkResources false\n"
-                     "            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'\n"
-                     "            versionNameSuffix \"-debug\"")
-          s = s.replace(anchor, inject, 1)
-          open(p, 'w').write(s)
-          PYEOF
-          grep -n -A4 "debug {" app/build.gradle
       - name: Build spongycastle jars (plain javac, no gradle)
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
@@ -200,9 +135,9 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           mkdir -p "$GITHUB_WORKSPACE/out"
-          find app/build/outputs/apk -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/out/MS-Sound-V.22.apk" \;
+          find app/build/outputs/apk -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/out/MS-Sound-V.23.apk" \;
           ls -la "$GITHUB_WORKSPACE/out"
       - uses: actions/upload-artifact@v4
         with:
-          name: MS-Sound-APK-V.22
-          path: out/MS-Sound-V.22.apk
+          name: MS-Sound-APK-V.23
+          path: out/MS-Sound-V.23.apk
