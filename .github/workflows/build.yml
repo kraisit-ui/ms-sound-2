@@ -1,4 +1,4 @@
-name: Build MS Sound APK V.19
+name: Build MS Sound APK V.20 test
 on:
   push:
   workflow_dispatch:
@@ -35,6 +35,17 @@ jobs:
       - name: Patch humla (MS audio effects)
         working-directory: ${{ env.PROJECT_DIR }}
         run: python3 "$PATCH_SCRIPT" libraries/humla
+      - name: TEST V.20 - disable proximity volume (MsVol bypass)
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          F=$(find libraries/humla -name MsVol.java | head -1)
+          echo "MsVol: $F"
+          grep -c "if (!sActive) return 1f;" "$F"
+          sed -i 's/if (!sActive) return 1f;/if (true) return 1f;/' "$F"
+          grep -n "return 1f" "$F" | head -3
+          S=$(grep -rl "MS Sound V1.9" app/src/main/res | head -3)
+          echo "strings: $S"
+          for X in $S; do sed -i 's/MS Sound V1.9/MS Sound V2.0 test/' "$X"; done
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -104,9 +115,10 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           mkdir -p "$GITHUB_WORKSPACE/out"
-          find app/build/outputs/apk -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/out/MS-Sound-V.19.apk" \;
+          find app/build/outputs/apk -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/out/MS-Sound-V.20-test.apk" \;
           ls -la "$GITHUB_WORKSPACE/out"
       - uses: actions/upload-artifact@v4
         with:
-          name: MS-Sound-APK-V.19
-          path: out/MS-Sound-V.19.apk
+          name: MS-Sound-APK-V.20-test
+          path: out/MS-Sound-V.20-test.apk
+          
