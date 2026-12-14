@@ -50,6 +50,24 @@ jobs:
           "$SDKM" "platforms;android-36" "build-tools;36.0.0" "ndk;25.1.8937393" 2>&1 | tail -8 || true
           ls "$ANDROID_HOME/ndk" || true
           exit 0
+      - name: Build spongycastle jars
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          cd libraries/humla/libs/humla-spongycastle
+          ls
+          [ -f gradlew ] && chmod +x gradlew && head -3 gradle/wrapper/gradle-wrapper.properties | grep distributionUrl || true
+          OK=0
+          for JV in 17 11 8; do
+            JH_VAR="JAVA_HOME_${JV}_X64"; JH="${!JH_VAR}"
+            [ -z "$JH" ] && continue
+            for G in "./gradlew" "gradle"; do
+              [ "$G" = "./gradlew" ] && [ ! -f gradlew ] && continue
+              echo "=== try JDK $JV with $G ==="
+              if JAVA_HOME="$JH" PATH="$JH/bin:$PATH" $G :prov:jar :pkix:jar --no-daemon -q; then OK=1; break 2; fi
+            done
+          done
+          ls -la prov/build/libs pkix/build/libs || true
+          if [ ! -f prov/build/libs/prov-1.51.0.0.jar ] || [ ! -f pkix/build/libs/pkix-1.51.0.0.jar ]; then echo "::error::spongycastle jars not built"; exit 1; fi
       - name: Prepare fixed signing key
         env:
           KS_B64: ${{ secrets.MS_KEYSTORE_BASE64 }}
