@@ -44,6 +44,13 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+      - name: Accept Android SDK licenses
+        run: |
+          SM=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -1)
+          echo "sdkmanager: $SM"
+          yes | "$SM" --licenses > /dev/null || true
       - name: Prepare fixed signing key
         env:
           KS_B64: ${{ secrets.MS_KEYSTORE_BASE64 }}
