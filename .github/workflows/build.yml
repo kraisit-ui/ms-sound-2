@@ -57,14 +57,18 @@ jobs:
           src() { for d in "$1/src/main/java" "$1/src"; do [ -d "$d" ] && { echo "$d"; return; }; done; }
           CORE=$(src core); PROV=$(src prov); PKIX=$(src pkix)
           echo "core=$CORE prov=$PROV pkix=$PKIX"
-          rm -rf /tmp/sc && mkdir -p /tmp/sc/prov /tmp/sc/pkix prov/build/libs pkix/build/libs
-          find "$CORE" "$PROV" -name "*.java" > /tmp/sc/prov.txt
-          wc -l /tmp/sc/prov.txt
-          javac --release 8 -nowarn -proc:none -encoding ISO-8859-1 -Xmaxerrs 30 -d /tmp/sc/prov @/tmp/sc/prov.txt 2>&1 | grep -v "^Note:" | head -40
-          for d in "$CORE" "$PROV"; do [ -d "$(dirname "$d")/resources" ] && cp -r "$(dirname "$d")/resources/." /tmp/sc/prov/ || true; done
+          rm -rf /tmp/sc && mkdir -p /tmp/sc/core /tmp/sc/prov /tmp/sc/pkix prov/build/libs pkix/build/libs
+          JC="javac --release 8 -nowarn -proc:none -encoding ISO-8859-1 -Xmaxerrs 30"
+          # core is already supplied by Maven (com.madgag.spongycastle:core) - compile it only to link against, do NOT put it in prov jar
+          find "$CORE" -name "*.java" > /tmp/sc/core.txt
+          $JC -d /tmp/sc/core @/tmp/sc/core.txt 2>&1 | grep -v "^Note:" | head -30
+          find "$PROV" -name "*.java" > /tmp/sc/prov.txt
+          $JC -cp /tmp/sc/core -d /tmp/sc/prov @/tmp/sc/prov.txt 2>&1 | grep -v "^Note:" | head -30
+          [ -d prov/src/main/resources ] && cp -r prov/src/main/resources/. /tmp/sc/prov/ || true
           jar cf prov/build/libs/prov-1.51.0.0.jar -C /tmp/sc/prov .
           find "$PKIX" -name "*.java" > /tmp/sc/pkix.txt
-          javac --release 8 -nowarn -proc:none -encoding ISO-8859-1 -Xmaxerrs 30 -cp /tmp/sc/prov -d /tmp/sc/pkix @/tmp/sc/pkix.txt 2>&1 | grep -v "^Note:" | head -40
+          $JC -cp /tmp/sc/core:/tmp/sc/prov -d /tmp/sc/pkix @/tmp/sc/pkix.txt 2>&1 | grep -v "^Note:" | head -30
+          [ -d pkix/src/main/resources ] && cp -r pkix/src/main/resources/. /tmp/sc/pkix/ || true
           jar cf pkix/build/libs/pkix-1.51.0.0.jar -C /tmp/sc/pkix .
           ls -la prov/build/libs pkix/build/libs
           unzip -l prov/build/libs/prov-1.51.0.0.jar | tail -1
