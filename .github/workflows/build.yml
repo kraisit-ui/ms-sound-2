@@ -1,95 +1,53 @@
-name: Build MS Sound
+name: Build MS Sound APK V.19
 on:
   push:
-    paths-ignore:
-      - 'build-log.txt'
   workflow_dispatch:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch humla library (Mumble protocol core)
+        run: |
+          rm -rf libraries/humla
+          git clone https://gitlab.com/quite/humla.git libraries/humla
+          git -C libraries/humla checkout 7966f3828d6ed87ef29c517abfade6ad7998cdc5
+          git -C libraries/humla submodule update --init --recursive
+      - name: Patch humla (MS echo/noise effects)
+        run: python3 ms_patch/patch_humla.py libraries/humla
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
       - uses: android-actions/setup-android@v3
-        with:
-          packages: ''
-      - name: Install NDK
+      - name: Prepare fixed signing key
+        env:
+          KS_B64: ${{ secrets.MS_KEYSTORE_BASE64 }}
         run: |
-          SDKM=$(command -v sdkmanager || ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)
-          yes | "$SDKM" --licenses > /dev/null || true
-          "$SDKM" "ndk;25.1.8937393"
-          ls "$ANDROID_HOME/ndk" || true
-      - name: Build
-        shell: bash
-        run: |
-          set +e
-          mkdir -p "$GITHUB_WORKSPACE/logs"
-          LOG="$GITHUB_WORKSPACE/logs/full.log"
-          (
-            set -ex
-            ls -la
-            for z in MS-Sound-source*.zip; do if [ -f "$z" ]; then unzip -q -o "$z"; fi; done
-            G=$(find . -maxdepth 3 -name gradlew | head -1)
-            if [ -z "$G" ]; then echo "ERROR: gradlew not found in repo"; exit 1; fi
-            cd "$(dirname "$G")"
-            pwd
-            rm -rf libraries/humla
-            git clone https://gitlab.com/quite/humla.git libraries/humla
-            git -C libraries/humla checkout 7966f3828d6ed87ef29c517abfade6ad7998cdc5
-            git -C libraries/humla submodule update --init --recursive
-            python3 ms_patch/patch_humla.py libraries/humla
-            chmod +x gradlew
-            DA=app/src/main/java/se/lublin/mumla/app/DrawerAdapter.java
-            sed -i '151{/boolean enabled = isEnabled(position);/d}' "$DA"
-            sed -n 145,153p "$DA"
-            BG=libraries/humla/build.gradle
-            grep -n "spongycastle" "$BG" || true
-            sed -i '/humla-spongycastle/d' "$BG"
-            sed -i "s|^dependencies {|dependencies {\n    api 'com.madgag.spongycastle:prov:1.51.0.0'\n    api 'com.madgag.spongycastle:pkix:1.51.0.0'|" "$BG"
-            sed -n 1,50p "$BG"
-            ls "$ANDROID_HOME/ndk"
-            SDKM=$(command -v sdkmanager || ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)
-            V=$(grep -oE "ndkVersion[ =]*['\"][0-9.]+['\"]" libraries/humla/build.gradle | grep -oE "[0-9]+[.][0-9]+[.][0-9]+" | head -1 || true)
-            echo "humla ndkVersion: [$V]"
-            if [ -n "$V" ] && [ ! -d "$ANDROID_HOME/ndk/$V" ]; then "$SDKM" "ndk;$V"; fi
-            printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
-            ./gradlew assembleFossDebug --no-daemon --console=plain --stacktrace \
-              -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
-          ) > "$LOG" 2>&1
-          CODE=$?
-          if [ "$CODE" != "0" ]; then
-            {
-              echo "## Build FAILED (exit $CODE)"
-              echo "### Last 40 lines"
-              echo '```'
-              tail -40 "$LOG"
-              echo '```'
-              echo "### Error lines"
-              echo '```'
-              grep -nE "error|Error|What went wrong|FAILED|Could not|fatal|cannot|No such" "$LOG" | head -30
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-            tail -6 "$LOG" | while read -r l; do
-              echo "::error title=Build log tail::$(echo "$l" | cut -c1-300)"
-            done
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/ms.keystore"
+            echo "MS_KEYSTORE_FILE=$RUNNER_TEMP/ms.keystore" >> "$GITHUB_ENV"
+            echo "MS_KEYSTORE_PASSWORD=${{ secrets.MS_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "MS_KEY_ALIAS=${{ secrets.MS_KEY_ALIAS }}" >> "$GITHUB_ENV"
+            echo "MS_KEY_PASSWORD=${{ secrets.MS_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+          else
+            echo "::warning::MS_KEYSTORE_BASE64 secret not set - building with the temporary debug key (APK will NOT update over an older build signed with a different key)"
           fi
-          exit $CODE
-      - name: Upload log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log
-          path: logs/full.log
-          if-no-files-found: ignore
-      - name: Collect APK
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleFossDebug --no-daemon
+      - name: Show signing certificate
+        run: |
+          APK=$(find app/build/outputs/apk -name "*.apk" | head -1)
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$APK" | grep -i "SHA-256" || true
+      - name: Rename APK
         run: |
           mkdir out
-          find . -path '*build/outputs/apk*' -name '*.apk' -exec cp {} out/MS-Sound.apk \;
+          find app/build/outputs/apk -name "*.apk" -exec cp {} out/MS-Sound-V.19.apk \;
       - uses: actions/upload-artifact@v4
         with:
-          name: MS-Sound-APK
-          path: out/MS-Sound.apk
+          name: MS-Sound-APK-V.19
+          path: out/MS-Sound-V.19.apk
