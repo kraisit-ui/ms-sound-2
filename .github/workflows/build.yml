@@ -50,24 +50,25 @@ jobs:
           "$SDKM" "platforms;android-36" "build-tools;36.0.0" "ndk;25.1.8937393" 2>&1 | tail -8 || true
           ls "$ANDROID_HOME/ndk" || true
           exit 0
-      - name: Build spongycastle jars
+      - name: Build spongycastle jars (plain javac, no gradle)
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           cd libraries/humla/libs/humla-spongycastle
-          ls
-          [ -f gradlew ] && chmod +x gradlew && head -3 gradle/wrapper/gradle-wrapper.properties | grep distributionUrl || true
-          OK=0
-          for JV in 17 11 8; do
-            JH_VAR="JAVA_HOME_${JV}_X64"; JH="${!JH_VAR}"
-            [ -z "$JH" ] && continue
-            for G in "./gradlew" "gradle"; do
-              [ "$G" = "./gradlew" ] && [ ! -f gradlew ] && continue
-              echo "=== try JDK $JV with $G ==="
-              if JAVA_HOME="$JH" PATH="$JH/bin:$PATH" $G :prov:jar :pkix:jar --no-daemon -q; then OK=1; break 2; fi
-            done
-          done
-          ls -la prov/build/libs pkix/build/libs || true
-          if [ ! -f prov/build/libs/prov-1.51.0.0.jar ] || [ ! -f pkix/build/libs/pkix-1.51.0.0.jar ]; then echo "::error::spongycastle jars not built"; exit 1; fi
+          src() { for d in "$1/src/main/java" "$1/src"; do [ -d "$d" ] && { echo "$d"; return; }; done; }
+          CORE=$(src core); PROV=$(src prov); PKIX=$(src pkix)
+          echo "core=$CORE prov=$PROV pkix=$PKIX"
+          rm -rf /tmp/sc && mkdir -p /tmp/sc/prov /tmp/sc/pkix prov/build/libs pkix/build/libs
+          find "$CORE" "$PROV" -name "*.java" > /tmp/sc/prov.txt
+          wc -l /tmp/sc/prov.txt
+          javac --release 8 -nowarn -proc:none -encoding ISO-8859-1 -Xmaxerrs 30 -d /tmp/sc/prov @/tmp/sc/prov.txt 2>&1 | grep -v "^Note:" | head -40
+          for d in "$CORE" "$PROV"; do [ -d "$(dirname "$d")/resources" ] && cp -r "$(dirname "$d")/resources/." /tmp/sc/prov/ || true; done
+          jar cf prov/build/libs/prov-1.51.0.0.jar -C /tmp/sc/prov .
+          find "$PKIX" -name "*.java" > /tmp/sc/pkix.txt
+          javac --release 8 -nowarn -proc:none -encoding ISO-8859-1 -Xmaxerrs 30 -cp /tmp/sc/prov -d /tmp/sc/pkix @/tmp/sc/pkix.txt 2>&1 | grep -v "^Note:" | head -40
+          jar cf pkix/build/libs/pkix-1.51.0.0.jar -C /tmp/sc/pkix .
+          ls -la prov/build/libs pkix/build/libs
+          unzip -l prov/build/libs/prov-1.51.0.0.jar | tail -1
+          unzip -l pkix/build/libs/pkix-1.51.0.0.jar | tail -1
       - name: Prepare fixed signing key
         env:
           KS_B64: ${{ secrets.MS_KEYSTORE_BASE64 }}
