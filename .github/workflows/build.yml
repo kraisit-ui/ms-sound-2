@@ -9,14 +9,29 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Fetch humla library (Mumble protocol core)
+      - name: Locate project folder
+        run: |
+          echo "=== top of repository ==="
+          ls -la
+          G=$(find . -maxdepth 3 -name gradlew -not -path "*/libraries/*" | head -1)
+          if [ -z "$G" ]; then echo "::error::gradlew not found - upload the whole project (app, gradle, gradlew, build.gradle, settings.gradle ...)"; find . -maxdepth 2 -not -path "./.git/*" | head -80; exit 1; fi
+          ROOT=$(dirname "$G")
+          echo "Project folder: $ROOT"
+          echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
+          P=$(find . -name patch_humla.py -not -path "*/libraries/*" | head -1)
+          if [ -z "$P" ]; then echo "::error::ms_patch/patch_humla.py not found anywhere in the repo - upload the ms_patch folder"; find . -maxdepth 3 -not -path "./.git/*" | head -80; exit 1; fi
+          echo "Patch script: $P"
+          echo "PATCH_SCRIPT=$(realpath "$P")" >> "$GITHUB_ENV"
+      - name: Fetch humla library (voice protocol core)
+        working-directory: ${{ env.PROJECT_DIR }}
         run: |
           rm -rf libraries/humla
           git clone https://gitlab.com/quite/humla.git libraries/humla
           git -C libraries/humla checkout 7966f3828d6ed87ef29c517abfade6ad7998cdc5
           git -C libraries/humla submodule update --init --recursive
-      - name: Patch humla (MS echo/noise effects)
-        run: python3 ms_patch/patch_humla.py libraries/humla
+      - name: Patch humla (MS audio effects)
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: python3 "$PATCH_SCRIPT" libraries/humla
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -36,17 +51,20 @@ jobs:
             echo "::warning::MS_KEYSTORE_BASE64 secret not set - building with the temporary debug key (APK will NOT update over an older build signed with a different key)"
           fi
       - name: Build APK
+        working-directory: ${{ env.PROJECT_DIR }}
         run: |
           chmod +x gradlew
           ./gradlew assembleFossDebug --no-daemon
       - name: Show signing certificate
+        working-directory: ${{ env.PROJECT_DIR }}
         run: |
           APK=$(find app/build/outputs/apk -name "*.apk" | head -1)
           "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$APK" | grep -i "SHA-256" || true
       - name: Rename APK
+        working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          mkdir out
-          find app/build/outputs/apk -name "*.apk" -exec cp {} out/MS-Sound-V.19.apk \;
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          find app/build/outputs/apk -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/out/MS-Sound-V.19.apk" \;
       - uses: actions/upload-artifact@v4
         with:
           name: MS-Sound-APK-V.19
