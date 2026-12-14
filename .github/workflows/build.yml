@@ -14,22 +14,18 @@ jobs:
           if ls MS-Sound-Phone-Full-*.zip >/dev/null 2>&1; then
             for Z in MS-Sound-Phone-Full-*.zip; do echo "Unzipping $Z"; unzip -q -o "$Z" -d .; done
           else
-            echo "No MS-Sound-Phone-Full zip in the repo root - using the files already in the repo"
+            echo "No MS-Sound-Phone-Full zip - using files already in the repo"
           fi
       - name: Locate project folder
         run: |
-          echo "=== top of repository ==="
           ls -la
           G=$(find . -maxdepth 3 -name gradlew -not -path "*/libraries/*" | head -1)
-          if [ -z "$G" ]; then echo "::error::gradlew not found - upload the whole project (app, gradle, gradlew, build.gradle, settings.gradle ...)"; find . -maxdepth 2 -not -path "./.git/*" | head -80; exit 1; fi
-          ROOT=$(dirname "$G")
-          echo "Project folder: $ROOT"
-          echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
+          if [ -z "$G" ]; then echo "::error::gradlew not found"; find . -maxdepth 2 -not -path "./.git/*" | head -80; exit 1; fi
+          echo "PROJECT_DIR=$(dirname "$G")" >> "$GITHUB_ENV"
           P=$(find . -name patch_humla.py -not -path "*/libraries/*" | head -1)
-          if [ -z "$P" ]; then echo "::error::ms_patch/patch_humla.py not found anywhere in the repo - upload the ms_patch folder"; find . -maxdepth 3 -not -path "./.git/*" | head -80; exit 1; fi
-          echo "Patch script: $P"
+          if [ -z "$P" ]; then echo "::error::patch_humla.py not found"; exit 1; fi
           echo "PATCH_SCRIPT=$(realpath "$P")" >> "$GITHUB_ENV"
-      - name: Fetch humla library (voice protocol core)
+      - name: Fetch humla library
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           rm -rf libraries/humla
@@ -43,14 +39,16 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: ''
-      - name: Accept Android SDK licenses
+      # No setup-android action: the runner already ships the Android SDK.
+      - name: Accept Android licenses
         run: |
-          SM=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -1)
-          echo "sdkmanager: $SM"
-          yes | "$SM" --licenses > /dev/null || true
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          SDKM=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          echo "sdkmanager: $SDKM"
+          set +o pipefail
+          yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+          "$SDKM" "platforms;android-36" "build-tools;36.0.0" 2>&1 | tail -5 || true
+          exit 0
       - name: Prepare fixed signing key
         env:
           KS_B64: ${{ secrets.MS_KEYSTORE_BASE64 }}
@@ -62,23 +60,19 @@ jobs:
             echo "MS_KEY_ALIAS=${{ secrets.MS_KEY_ALIAS }}" >> "$GITHUB_ENV"
             echo "MS_KEY_PASSWORD=${{ secrets.MS_KEY_PASSWORD }}" >> "$GITHUB_ENV"
           else
-            echo "::warning::MS_KEYSTORE_BASE64 secret not set - building with the temporary debug key (APK will NOT update over an older build signed with a different key)"
+            echo "::warning::No signing secrets - using temporary debug key"
           fi
       - name: Build APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleFossDebug --no-daemon
-      - name: Show signing certificate
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          APK=$(find app/build/outputs/apk -name "*.apk" | head -1)
-          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$APK" | grep -i "SHA-256" || true
+          ./gradlew assembleFossDebug --no-daemon --stacktrace
       - name: Rename APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           mkdir -p "$GITHUB_WORKSPACE/out"
           find app/build/outputs/apk -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/out/MS-Sound-V.19.apk" \;
+          ls -la "$GITHUB_WORKSPACE/out"
       - uses: actions/upload-artifact@v4
         with:
           name: MS-Sound-APK-V.19
