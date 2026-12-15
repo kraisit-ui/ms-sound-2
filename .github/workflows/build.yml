@@ -1,4 +1,4 @@
-name: Build MS Sound APK V.25
+name: Build MS Sound APK V.27
 on:
   push:
   workflow_dispatch:
@@ -35,7 +35,7 @@ jobs:
       - name: Patch humla (MS audio effects)
         working-directory: ${{ env.PROJECT_DIR }}
         run: python3 "$PATCH_SCRIPT" libraries/humla
-      - name: V.25 - not in game = silent (restored original design, PC users excepted)
+      - name: V.27 - not in game = silent (restored original design, PC users excepted)
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           F=$(find libraries/humla -name MsVol.java | head -1)
@@ -46,9 +46,9 @@ jobs:
           # A connected PC voice is never tracked as an in-game player by the bridge, so it must
           # never be muted by this system at all - see the PC exemption step below, which is
           # evaluated before any of this logic runs.
-          for X in $(grep -rl "MS Sound V1.9" app/src/main/res | head -3); do sed -i 's/MS Sound V1.9/MS Sound V2.5/' "$X"; done
+          for X in $(grep -rl "MS Sound V1.9" app/src/main/res | head -3); do sed -i 's/MS Sound V1.9/MS Sound V2.7/' "$X"; done
 
-      - name: V.25 - restore V.18's audio packet settings (20ms / 40kbps) that V.19 changed
+      - name: V.27 - restore V.18's audio packet settings (20ms / 40kbps) that V.19 changed
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           F=app/src/main/java/se/lublin/mumla/Settings.java
@@ -67,55 +67,7 @@ jobs:
           sed -i 's/.putInt(PREF_INPUT_QUALITY, 32000)/.putInt(PREF_INPUT_QUALITY, 40000)/' "$F"
           echo "--- after ---"
           grep -n "DEFAULT_INPUT_QUALITY\|DEFAULT_FRAMES_PER_PACKET\|PREF_MS_NET_TUNE\|ms_net_tune\|putString(PREF_FRAMES_PER_PACKET\|putInt(PREF_INPUT_QUALITY" "$F"
-      - name: V.25 - auto-detect PC speakers (no name list to maintain)
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          # The PC app already tags itself with the Mumble comment "MSPC" on every connection
-          # (ms_sound_pc.py sends comment="MSPC" - this is how the phone app already draws the
-          # little "PC" badge next to its name in the channel list). We reuse that exact same
-          # signal instead of a hand-typed name list: whenever the badge code recognizes a user
-          # as a PC, it now also tells MsVol to never mute that user. Nothing to type or update,
-          # ever - if a PC's username changes, or a second/third PC is added, it is detected the
-          # moment it connects, automatically.
-          V=$(find libraries/humla -name MsVol.java | head -1)
-          A=app/src/main/java/se/lublin/mumla/channel/ChannelListAdapter.java
-          echo "MsVol: $V"
-          echo "Adapter: $A"
-          python3 - "$V" "$A" << 'PYEOF'
-          import sys
-          vf, af = sys.argv[1], sys.argv[2]
-
-          v = open(vf).read()
-          anchor_v = "    private static float targetKey(String key) {\n        if (!sActive) return 1f;"
-          assert anchor_v in v, "MsVol.targetKey() anchor not found"
-          exempt_v = (
-              "    private static final java.util.Set<String> sPcNames = "
-              "java.util.Collections.synchronizedSet(new java.util.HashSet<String>());\n\n"
-              "    /** Called by ChannelListAdapter the moment it sees the PC app's \"MSPC\" tag. */\n"
-              "    public static void markPc(String name) {\n"
-              "        if (name != null) sPcNames.add(name.toLowerCase(java.util.Locale.ROOT));\n"
-              "    }\n\n"
-              "    private static float targetKey(String key) {\n"
-              "        if (key != null && sPcNames.contains(key)) return 1f; // PC voice: never muted\n"
-              "        if (!sActive) return 1f;"
-          )
-          v = v.replace(anchor_v, exempt_v, 1)
-          open(vf, 'w').write(v)
-
-          a = open(af).read()
-          anchor_a = ('        if (comment == null || !comment.contains(PC_TAG)) {\n'
-                      '            return;\n'
-                      '        }\n')
-          assert anchor_a in a, "ChannelListAdapter PC_TAG guard not found"
-          hook_a = anchor_a + '        se.lublin.humla.audio.MsVol.markPc(name);\n'
-          a = a.replace(anchor_a, hook_a, 1)
-          open(af, 'w').write(a)
-          PYEOF
-          echo "--- MsVol.java ---"
-          grep -n "sPcNames\|markPc\|targetKey" "$V"
-          echo "--- ChannelListAdapter.java ---"
-          grep -n "markPc\|PC_TAG" "$A"
-      - name: V.25 - rename Mumble to MS Shop across the app source
+      - name: V.27 - rename Mumble to MS Shop across the app source
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           R=app/src/main/res
@@ -206,9 +158,9 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           mkdir -p "$GITHUB_WORKSPACE/out"
-          find app/build/outputs/apk -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/out/MS-Sound-V.25.apk" \;
+          find app/build/outputs/apk -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/out/MS-Sound-V.27.apk" \;
           ls -la "$GITHUB_WORKSPACE/out"
       - uses: actions/upload-artifact@v4
         with:
-          name: MS-Sound-APK-V.25
-          path: out/MS-Sound-V.25.apk
+          name: MS-Sound-APK-V.27
+          path: out/MS-Sound-V.27.apk
